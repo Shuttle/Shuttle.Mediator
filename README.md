@@ -1,6 +1,15 @@
 # Shuttle.Mediator
 
-The Shuttle.Mediator package provides a [mediator pattern](https://en.wikipedia.org/wiki/Mediator_pattern) implementation.
+The Shuttle.Mediator package provides a [mediator pattern](https://en.wikipedia.org/wiki/Mediator_pattern) implementation built on [Shuttle.Middleware](https://github.com/Shuttle/Shuttle.Middleware).
+
+## Packages
+
+All of the following packages are developed in the [Shuttle.Mediator](https://github.com/Shuttle/Shuttle.Mediator) repository and released together using the same (lock-step) version:
+
+| Package | Description |
+| --- | --- |
+| `Shuttle.Mediator` | The core mediator. |
+| `Shuttle.Mediator.OpenTelemetry` | OpenTelemetry instrumentation (see its [README](Shuttle.Mediator.OpenTelemetry/README.md)). |
 
 ## Installation
 
@@ -17,9 +26,11 @@ You can register the mediator using `IServiceCollection`:
 ```csharp
 services.AddMediator(options =>
 {
-    options.Sending += async (sender, args) => await Task.CompletedTask;
+    options.Sending += async (args, cancellationToken) => await Task.CompletedTask;
 }).AddParticipantsFrom(assembly);
 ```
+
+`AddMediator` also registers the default `MediatorMiddleware` and the `IParticipantInvoker` middleware (see [Middleware](#middleware)).
 
 The `AddMediator` method returns a `MediatorBuilder` that can be used to further configure the mediator:
 
@@ -46,9 +57,23 @@ services.AddMediator()
     .AddParticipant(async (UserCreated message, IService service, CancellationToken cancellationToken) =>
     {
         await service.DoSomethingAsync(message);
-    });
+    })
+
+    // Middleware
+    .AddMiddleware<IValidationMiddleware, ValidationMiddleware>()
+    .ConfigureMiddleware(definition => definition.InsertBefore<IParticipantInvoker, IValidationMiddleware>())
+    .AddMiddleware<TransactionalMediatorMiddleware>(definition => definition
+        .Add<ITransactionScopeMiddleware>()
+        .Add<IParticipantInvoker>())
+    .ConfigureMiddleware<TransactionalMediatorMiddleware>(definition => definition.InsertBefore<IParticipantInvoker, IValidationMiddleware>());
 ```
 
+| Method | Description |
+| --- | --- |
+| `AddMiddleware<TService, TImplementation>()` | Registers a single middleware (scoped) that may be used in a mediator middleware definition. |
+| `ConfigureMiddleware(configure)` | Modifies the definition of the default `MediatorMiddleware`. |
+| `AddMiddleware<TMiddleware>(define)` | Registers a specific mediator middleware (`Middleware<MediatorState>`) along with its definition. |
+| `ConfigureMiddleware<TMiddleware>(configure)` | Modifies the definition of a specific mediator middleware. |
 
 ## Usage
 
@@ -78,21 +103,92 @@ public class AuditLogParticipant : IParticipant<UserCreated>
     }
 }
 
-// Send the message
+// Send the message using the default middleware
 await mediator.SendAsync(new UserCreated { UserName = "john.doe" });
+
+// Send the message using a specific middleware
+await mediator.SendAsync<TransactionalMediatorMiddleware>(new UserCreated { UserName = "john.doe" });
 ```
 
 ## `IMediator`
 
 The core interface is the `IMediator` interface and the default implementation provided is the `Mediator` class.
 
-Participants types are instantiated from the `IServiceProvider` instance. This means that it depends on how you register the type as to the behavior.
-
 ```csharp
-Task SendAsync(object message, CancellationToken cancellationToken = default);
+public interface IMediator
+{
+    Task<bool> SendAsync<TMiddleware>(object message, CancellationToken cancellationToken = default) where TMiddleware : Middleware<MediatorState>;
+}
 ```
 
-The `SendAsync` method will find all participants that implement the `IParticipant<T>` with the type `T` of the message type that you are sending.
+`SendAsync<TMiddleware>` creates a new `MediatorState` for the message and invokes the given composite middleware against it.  The middleware has to be registered (`AddMediator` registers the default `MediatorMiddleware`; use `MediatorBuilder.AddMiddleware<TMiddleware>` for any other).
+
+Sending a message using the default middleware is provided as an extension method on `IMediator` (`MediatorExtensions`), so an `IMediator` implementation, mock, or decorator only has to deal with `SendAsync<TMiddleware>`:
+
+```csharp
+// Calls `mediator.SendAsync<MediatorMiddleware>(message, cancellationToken)`
+Task<bool> SendAsync(object message, CancellationToken cancellationToken = default);
+```
+
+Both return `true` when all middleware has been invoked, or `false` when a middleware aborted the invocation.
+
+Participant types are instantiated from the `IServiceProvider` instance. This means that it depends on how you register the type as to the behavior.
+
+## Middleware
+
+Every `SendAsync` call creates a new `MediatorState`, which exposes the `Message`, and invokes a composite middleware (`Middleware<MediatorState>`) against it.
+
+### `IParticipantInvoker`
+
+The `IParticipantInvoker` middleware sends the message to all the participants that implement `IParticipant<T>`, where `T` is the type of the message, along with all the delegates registered for the message type, and then calls `next`.  An `InvalidOperationException` is thrown when there is no participant or delegate for the message type.
+
+`IParticipantInvoker` is also the anchor for inserting other middleware before or after the participants are invoked.
+
+### Default middleware
+
+The default `MediatorMiddleware` contains only the `IParticipantInvoker` middleware.  Additional middleware may be inserted into its definition:
+
+```csharp
+public interface IValidationMiddleware : IMiddleware<MediatorState>;
+
+public class ValidationMiddleware : IValidationMiddleware
+{
+    public async Task InvokeAsync(IMiddlewareContext<MediatorState> context, MiddlewareDelegate next, CancellationToken cancellationToken = default)
+    {
+        if (!IsValid(context.State.Message))
+        {
+            context.Abort(); // participants are not invoked; `SendAsync` returns `false`
+            return;
+        }
+
+        await next(cancellationToken);
+    }
+}
+
+services.AddMediator()
+    .AddParticipantsFrom(assembly)
+    .AddMiddleware<IValidationMiddleware, ValidationMiddleware>()
+    .ConfigureMiddleware(definition => definition.InsertBefore<IParticipantInvoker, IValidationMiddleware>());
+```
+
+A middleware written against `object` (`IMiddleware<object>`), such as a `TransactionScope` middleware, can be used in any mediator middleware.
+
+### Specific middleware
+
+A separate composite middleware may be registered and invoked explicitly using `SendAsync<TMiddleware>`.  Its definition has to contain `IParticipantInvoker` for the participants to be invoked:
+
+```csharp
+public class TransactionalMediatorMiddleware(IServiceProvider serviceProvider) : Middleware<MediatorState>(serviceProvider);
+
+services.AddMediator()
+    .AddMiddleware<TransactionalMediatorMiddleware>(definition => definition
+        .Add<ITransactionScopeMiddleware>()
+        .Add<IParticipantInvoker>());
+
+await mediator.SendAsync<TransactionalMediatorMiddleware>(new UserCreated { UserName = "john.doe" });
+```
+
+All middleware definitions are validated by `Shuttle.Middleware`: on host startup, or when first used.  See the [Shuttle.Middleware](https://github.com/Shuttle/Shuttle.Middleware) documentation for nesting, aborting, ambient context (e.g. `TransactionScope`), and the per-middleware events on `MiddlewareOptions`.
 
 ## `IParticipant` implementations
 
@@ -107,17 +203,19 @@ A participant would handle the message that is sent using the mediator.  There m
 
 ## Design philosophy
 
-There are no *request/response* semantics and the design philosophy here is that the message encapsulates the state that is passed along in a *pipes & filters* approach.
+There are no *request/response* semantics and the design philosophy here is that the message encapsulates the state that is passed along in a *pipes & filters* approach.  Cross-cutting concerns (validation, transactions, logging) are implemented as middleware rather than participants.
 
 ## `MediatorOptions`
 
 The `MediatorOptions` class provides the following events:
 
-- `Sending`: An `AsyncEvent<SendEventArgs>` that is raised before a message is sent to participants.
-- `Sent`: An `AsyncEvent<SendEventArgs>` that is raised after a message has been sent to all participants.
+- `Sending`: An `AsyncEvent<SendEventArgs>` that is raised before the middleware is invoked.
+- `Sent`: An `AsyncEvent<SendEventArgs>` that is raised after the middleware has been invoked; `SendEventArgs.Completed` is `false` when a middleware aborted the invocation.  `Sent` is not raised when the middleware throws an exception.
+
+The lifecycle events of each individual middleware are available on `MiddlewareOptions` (see `services.AddMiddleware(options => ...)`).
 
 ## Considerations
 
-If you have a rather predictable sequential workflow and you require something with faster execution then you may wish to consider the [Shuttle.Core.Pipelines](http://shuttle.github.io/shuttle-core/shuttle-core-pipelines) package.  
+If you have a rather predictable sequential workflow and you require something with faster execution then you may wish to consider the [Shuttle.Pipelines](https://www.pendel.co.za/shuttle/shuttle-pipelines.html) package.  
 
 Performing a benchmark for your use-case would be able to indicate the more suitable option.

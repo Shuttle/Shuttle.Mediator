@@ -1,8 +1,16 @@
 <Solution>
   <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
     <File Path="LICENSE" />
+    <File Path="packager.json" />
     <File Path="README.md" />
   </Folder>
-  <Project Path="Shuttle.Mediator.Tests/Shuttle.Mediator.Tests.csproj" />
-  <Project Path="Shuttle.Mediator/Shuttle.Mediator.csproj" />
+  <Folder Name="/Core/">
+    <Project Path="Shuttle.Mediator.Tests/Shuttle.Mediator.Tests.csproj" />
+    <Project Path="Shuttle.Mediator/Shuttle.Mediator.csproj" />
+  </Folder>
+  <Folder Name="/OpenTelemetry/">
+    <Project Path="Shuttle.Mediator.OpenTelemetry/Shuttle.Mediator.OpenTelemetry.csproj" />
+  </Folder>
 </Solution>

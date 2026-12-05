@@ -97,6 +97,15 @@ namespace Shuttle.Mediator {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Mediator middleware &apos;{0}&apos; has not been registered; register it using &apos;MediatorBuilder.AddMiddleware&lt;{0}&gt;&apos;..
+        /// </summary>
+        public static string MediatorMiddlewareNotRegisteredException {
+            get {
+                return ResourceManager.GetString("MediatorMiddlewareNotRegisteredException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Could not find a participant for type &apos;{0}&apos;..
         /// </summary>
         public static string MissingParticipantException {

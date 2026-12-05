@@ -1,11 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <ItemGroup>
     <Compile Remove=".package\**" />
     <EmbeddedResource Remove=".package\**" />
@@ -17,6 +11,7 @@
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.11" />
     <PackageReference Include="Shuttle.Reflection" Version="21.0.1" />
     <PackageReference Include="Shuttle.Extensions.Options" Version="21.0.1" />
+    <PackageReference Include="Shuttle.Middleware" Version="1.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,16 +31,8 @@
 
   <PropertyGroup>
     <Description>Mediator pattern implementation.</Description>
-    <Version>21.0.2</Version>
-    <PackageProjectUrl>https://github.com/shuttle/Shuttle.Mediator</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/Shuttle/Shuttle.Mediator.git</RepositoryUrl>
+    <Version>22.0.0</Version>
     <PackageTags>shuttle mediator mediatr</PackageTags>
-    <Authors>Eben Roux</Authors>
-    <Company>Shuttle</Company>
-    <Copyright>Copyright (c) 2025, Eben Roux</Copyright>
-    <PackageIcon>logo.png</PackageIcon>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

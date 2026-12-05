@@ -70,7 +70,7 @@ public class MediatorFixture
             .Services
             .BuildServiceProvider();
 
-        var mediator = new Mediator(provider.GetRequiredService<IOptions<MediatorOptions>>(), provider, new ParticipantDelegateProvider(new Dictionary<Type, List<ParticipantDelegate>>()));
+        var mediator = new Mediator(provider.GetRequiredService<IOptions<MediatorOptions>>(), provider);
 
         await mediator.SendAsync(new MessageWritten { Text = "hello participants!" });
 
@@ -107,7 +107,7 @@ public class MediatorFixture
             .Services
             .BuildServiceProvider();
 
-        var mediator = new Mediator(provider.GetRequiredService<IOptions<MediatorOptions>>(), provider, new ParticipantDelegateProvider(new Dictionary<Type, List<ParticipantDelegate>>()));
+        var mediator = new Mediator(provider.GetRequiredService<IOptions<MediatorOptions>>(), provider);
         var message = new RegisterMessage();
 
         await mediator.SendAsync(message);
