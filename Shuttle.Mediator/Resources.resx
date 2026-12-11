@@ -147,4 +147,8 @@
     <value>There is already a delegate mapped to message type '{0}'.</value>
     <comment>0 = message type name</comment>
   </data>
+  <data name="MediatorMiddlewareNotRegisteredException" xml:space="preserve">
+    <value>Mediator middleware '{0}' has not been registered; register it using 'MediatorBuilder.AddMiddleware&lt;{0}&gt;'.</value>
+    <comment>0 = full name of the composite middleware type</comment>
+  </data>
 </root>
